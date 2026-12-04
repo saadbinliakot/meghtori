@@ -100,14 +100,14 @@ export async function createBooking(holdId: string, userId: string, includesGuar
   }
 }
 
-async function initSSLCommerz(payment: InstanceType<typeof Payment>, bookingId: string, userId: string, amount: number): Promise<string> {
+export async function initSSLCommerz(payment: InstanceType<typeof Payment>, bookingId: string, userId: string, amount: number): Promise<string> {
   const storeId = process.env['SSLCOMMERZ_STORE_ID'];
   const storePass = process.env['SSLCOMMERZ_STORE_PASSWORD'];
   const baseUrl = process.env['SERVER_URL'] ?? 'http://localhost:1052';
 
   if (!storeId || !storePass) {
     // Dev fallback
-    return `http://localhost:1052/api/v1/payments/sslcommerz/success?val_id=DEV&tran_id=${payment.refId}&status=VALID`;
+    return `${baseUrl}/api/v1/payments/sslcommerz/success?val_id=DEV&tran_id=${payment.refId}&status=VALID`;
   }
 
   const params = new URLSearchParams({
@@ -198,15 +198,22 @@ export async function refundBooking(bookingId: string, userId: string) {
 // Called after SSLCommerz IPN confirms payment
 export async function confirmPayment(tranId: string, valId: string) {
   const payment = await Payment.findOne({ refId: tranId });
-  if (!payment) throw new Error('Payment not found: ' + tranId);
+  if (!payment) throw Object.assign(new Error('Payment not found: ' + tranId), { status: 404, code: 'NOT_FOUND' });
+  if (payment.status === 'paid') return;
 
   await Payment.findByIdAndUpdate(payment._id, { status: 'paid', gatewayRef: valId });
 
   if (payment.purpose === 'booking') {
-    const booking = await Booking.findByIdAndUpdate(payment.relatedId, { status: 'confirmed' });
+    const booking = await Booking.findOneAndUpdate(
+      { _id: payment.relatedId, status: 'pending_payment' },
+      { status: 'confirmed' }
+    );
     if (booking) {
       await issueTickets(booking._id.toString());
     }
+  } else if (payment.purpose === 'penalty') {
+    const Penalty = (await import('../models/Penalty')).default;
+    await Penalty.findByIdAndUpdate(payment.relatedId, { status: 'paid' });
   }
 }
 

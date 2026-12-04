@@ -1,0 +1,84 @@
+{
+  "brand": "MEGHTORI",
+  "nav": {
+    "planTrip": "Plan trip",
+    "bookings": "My bookings",
+    "alerts": "Alerts",
+    "help": "Help",
+    "account": "Account",
+    "comingSoon": "Coming in Module 2"
+  },
+  "home": {
+    "title": "CHART YOUR NEXT VOYAGE",
+    "subtitle": "Check the sky before you sail. Every route gets a free risk score.",
+    "from": "From",
+    "to": "To",
+    "date": "Date",
+    "passengers": "Passengers",
+    "checkRisk": "CHECK RISK",
+    "checking": "CHECKING...",
+    "badgeFree": "FREE RISK CHECK",
+    "badgeGuarantee": "STORM GUARANTEE",
+    "badgeVerified": "VERIFIED BOATS",
+    "pickPorts": "Please select both From and To ports.",
+    "noRoute": "No active route found between these ports.",
+    "selectPort": "Search port..."
+  },
+  "risk": {
+    "scoreTitle": "RISK SCORE",
+    "waves": "Waves",
+    "wind": "Wind",
+    "rain": "Rain",
+    "unitMeter": "M",
+    "unitKmh": "KM/H",
+    "next7Days": "NEXT 7 DAYS",
+    "todaysDepartures": "TODAY'S DEPARTURES",
+    "routeMap": "ROUTE MAP",
+    "mapDistance": "River path distance",
+    "waterwayDistance": "Straight line",
+    "travelTime": "Est. travel",
+    "waveLow": "Wave <1m",
+    "waveMod": "1–2m",
+    "waveHigh": "≥2m",
+    "waveCell": "Wave: {{m}} m",
+    "layerWaves": "WAVES",
+    "layerLabels": "PLACES",
+    "layerBoats": "BOATS",
+    "layerStorms": "STORMS",
+    "satelliteNote": "Satellite-informed forecast (Open-Meteo)",
+    "disclaimer": "Advice only. Follow official BMD warnings.",
+    "bookGuarantee": "BOOK WITH STORM GUARANTEE",
+    "openStormMap": "OPEN STORM MAP",
+    "backHome": "CHANGE ROUTE",
+    "loading": "Loading marine risk data...",
+    "loadError": "Could not load risk data. Check that the server is running.",
+    "distance": "{{km}} KM · ~{{min}} MIN",
+    "levels": {
+      "low": "LOW RISK",
+      "moderate": "MODERATE RISK",
+      "high": "HIGH RISK",
+      "extreme": "EXTREME RISK"
+    },
+    "shortLevels": {
+      "low": "LOW",
+      "moderate": "MOD",
+      "high": "HIGH",
+      "extreme": "EXT"
+    },
+    "decisions": {
+      "go": "GO!",
+      "wait": "WAIT!",
+      "reroute": "REROUTE!"
+    }
+  },
+  "auth": {
+    "title": "ACCOUNT",
+    "login": "Login",
+    "register": "Register",
+    "logout": "Logout",
+    "name": "Name",
+    "email": "Email",
+    "password": "Password",
+    "close": "Close"
+  }
+}

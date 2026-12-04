@@ -1,10 +1,26 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { requireAuth } from '../middleware/auth';
-import { getPaymentById, handleSuccess, handleFail, handleCancel, handleIPN } from '../services/paymentService';
+import { initPayment, getPaymentById, handleSuccess, handleFail, handleCancel, handleIPN } from '../services/paymentService';
 
 const router = Router();
 
 function pid(req: Request): string { return req.params['id'] as string; }
+
+router.post('/payments/init', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { purpose, relatedId } = req.body as { purpose: 'booking' | 'penalty'; relatedId: string };
+    if ((purpose !== 'booking' && purpose !== 'penalty') || !relatedId) {
+      res.status(400).json({ error: { code: 'MISSING_FIELDS', message: 'valid purpose (booking|penalty) and relatedId required' } });
+      return;
+    }
+    const result = await initPayment(purpose, relatedId, req.user!.userId);
+    res.status(201).json(result);
+  } catch (err: unknown) {
+    const e = err as { status?: number; code?: string; message?: string };
+    if (e.status) res.status(e.status).json({ error: { code: e.code, message: e.message } });
+    else next(err);
+  }
+});
 
 router.post('/payments/sslcommerz/success', async (req: Request, res: Response, next: NextFunction) => {
   try {

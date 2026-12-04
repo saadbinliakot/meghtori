@@ -26,7 +26,7 @@ export async function loginUser(email: string, password: string) {
 }
 
 export async function updateProfile(userId: string, patch: { name?: string; language?: 'en' | 'bn' }) {
-  const user = await User.findByIdAndUpdate(userId, patch, { new: true }).select('-passwordHash');
+  const user = await User.findByIdAndUpdate(userId, patch, { returnDocument: 'after' }).select('-passwordHash');
   if (!user) throw Object.assign(new Error('User not found'), { status: 404, code: 'NOT_FOUND' });
   return user;
 }

@@ -85,7 +85,7 @@ export async function holdSeats(tripId: string, userId: string, seats: string[])
         bookedSeats: { $nin: seats },  // none of the seats are booked
       },
       {},
-      { session, new: true }
+      { session, returnDocument: 'after' }
     );
 
     if (!trip) throw Object.assign(new Error(`One or more seats are taken`), { status: 409, code: 'SEAT_TAKEN' });

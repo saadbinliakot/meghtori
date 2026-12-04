@@ -38,24 +38,29 @@ export async function getRiskScore(routeId: string, date: string, time: string) 
   const { lat, lon } = await getRouteCoords(routeId);
 
   // Open-Meteo Marine API
-  const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wind_speed_10m&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
-  const { data } = await axios.get(url);
+  // Fetch marine waves and forecast wind/rain in parallel
+  const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
+  const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,precipitation_probability&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
 
-  const hours: string[] = data.hourly?.time ?? [];
-  const waveHeights: number[] = data.hourly?.wave_height ?? [];
-  const winds: number[] = data.hourly?.wind_speed_10m ?? [];
+  const [{ data: marineData }, { data: forecastData }] = await Promise.all([
+    axios.get(marineUrl),
+    axios.get(forecastUrl),
+  ]);
 
-  const targetHour = `${date}T${time}`;
-  const idx = hours.findIndex((h: string) => h.startsWith(targetHour.slice(0, 13)));
+  const targetHour = `${date}T${time}`.slice(0, 13);
 
-  const waveM = idx >= 0 ? (waveHeights[idx] ?? 0) : 0;
-  const windKmh = idx >= 0 ? ((winds[idx] ?? 0) * 3.6) : 0;
+  const mHours: string[] = marineData.hourly?.time ?? [];
+  const waveHeights: number[] = marineData.hourly?.wave_height ?? [];
+  const mIdx = mHours.findIndex((h: string) => h.startsWith(targetHour));
+  const waveM = mIdx >= 0 ? (waveHeights[mIdx] ?? 0) : 0;
 
-  // Rain % from forecast
-  const fUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation_probability&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
-  const { data: fData } = await axios.get(fUrl);
-  const rainPcts: number[] = fData.hourly?.precipitation_probability ?? [];
-  const rainPct = idx >= 0 ? (rainPcts[idx] ?? 0) : 0;
+  const fHours: string[] = forecastData.hourly?.time ?? [];
+  const windsKmh: number[] = forecastData.hourly?.wind_speed_10m ?? [];
+  const rainPcts: number[] = forecastData.hourly?.precipitation_probability ?? [];
+  const fIdx = fHours.findIndex((h: string) => h.startsWith(targetHour));
+
+  const windKmh = fIdx >= 0 ? (windsKmh[fIdx] ?? 0) : 0;
+  const rainPct = fIdx >= 0 ? (rainPcts[fIdx] ?? 0) : 0;
 
   const score = computeScore(waveM, windKmh, rainPct);
   const result = {
@@ -110,23 +115,84 @@ export async function getMarineGrid(bbox: string, time: string) {
   const lat = ((minLat + maxLat) / 2).toFixed(4);
   const lon = ((minLon + maxLon) / 2).toFixed(4);
   const date = time ? time.slice(0, 10) : new Date().toISOString().slice(0, 10);
+  const targetHour = time && time.includes('T') ? time.slice(0, 13) : `${date}T08`;
 
-  const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,wind_speed_10m,swell_wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
-  const { data } = await axios.get(url);
+  const cacheKey = `grid_${bbox}`;
+  const cached = await RiskCache.findOne({ routeId: cacheKey, date, time: targetHour });
+  if (cached) return cached.data;
 
-  return {
-    bbox, time,
-    grid: {
-      wave: data.hourly?.wave_height ?? [],
-      wind: data.hourly?.wind_speed_10m ?? [],
-      swell: data.hourly?.swell_wave_height ?? [],
-      times: data.hourly?.time ?? [],
+  // Build an 8x8 coordinate grid (64 points) across bbox
+  const GRID = 8;
+  const dLat = (maxLat - minLat) / GRID;
+  const dLon = (maxLon - minLon) / GRID;
+  const gridLats: string[] = [];
+  const gridLons: string[] = [];
+  for (let i = 0; i < GRID; i++) {
+    for (let j = 0; j < GRID; j++) {
+      gridLats.push((minLat + (i + 0.5) * dLat).toFixed(4));
+      gridLons.push((minLon + (j + 0.5) * dLon).toFixed(4));
     }
+  }
+
+  const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,swell_wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
+  const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
+  const gridMarineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${gridLats.join(',')}&longitude=${gridLons.join(',')}&hourly=wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
+
+  const [{ data: marineData }, { data: forecastData }, { data: gridData }] = await Promise.all([
+    axios.get(marineUrl),
+    axios.get(forecastUrl),
+    axios.get(gridMarineUrl),
+  ]);
+
+  const gridArr = Array.isArray(gridData) ? gridData : [gridData];
+  const points = gridArr.map(
+    (
+      item: { latitude?: number; longitude?: number; hourly?: { time?: string[]; wave_height?: (number | null)[] } },
+      idx: number
+    ) => {
+      const times: string[] = item.hourly?.time ?? [];
+      const waves: (number | null)[] = item.hourly?.wave_height ?? [];
+      const hIdx = times.findIndex(t => t.startsWith(targetHour));
+      const waveM = hIdx >= 0 ? (waves[hIdx] ?? null) : null;
+      return {
+        lat: parseFloat(gridLats[idx] ?? String(item.latitude ?? 0)),
+        lon: parseFloat(gridLons[idx] ?? String(item.longitude ?? 0)),
+        waveM,
+      };
+    }
+  );
+
+  const result = {
+    bbox,
+    time,
+    cellSize: { dLat, dLon },
+    points,
+    grid: {
+      wave: marineData.hourly?.wave_height ?? [],
+      wind: forecastData.hourly?.wind_speed_10m ?? [],
+      swell: marineData.hourly?.swell_wave_height ?? [],
+      times: marineData.hourly?.time ?? [],
+    },
   };
+
+  // Cache grid for 15 minutes per CLAUDE.md
+  await RiskCache.findOneAndUpdate(
+    { routeId: cacheKey, date, time: targetHour },
+    { data: result, expiresAt: new Date(Date.now() + 15 * 60 * 1000) },
+    { upsert: true }
+  );
+
+  return result;
 }
 
 export async function getStormCells(bbox: string) {
-  // Simplified: return synthetic storm cell data based on forecast
+  const date = new Date().toISOString().slice(0, 10);
+  const hour = new Date().toISOString().slice(0, 13);
+  const cacheKey = `storms_${bbox}`;
+  const cached = await RiskCache.findOne({ routeId: cacheKey, date, time: hour });
+  if (cached) return cached.data;
+
+  // Return storm cell data based on precipitation forecast
   const [minLat, minLon, maxLat, maxLon] = bbox.split(',').map(Number);
   const lat = ((minLat + maxLat) / 2).toFixed(4);
   const lon = ((minLon + maxLon) / 2).toFixed(4);
@@ -134,7 +200,7 @@ export async function getStormCells(bbox: string) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation,precipitation_probability&timezone=Asia%2FDhaka&forecast_days=1`;
   const { data } = await axios.get(url);
   const precip: number[] = data.hourly?.precipitation ?? [];
-  const maxPrecip = Math.max(...precip);
+  const maxPrecip = Math.max(0, ...precip);
 
   const cells = maxPrecip > 5 ? [
     {
@@ -145,7 +211,14 @@ export async function getStormCells(bbox: string) {
     }
   ] : [];
 
-  return { bbox, cells, fetchedAt: new Date().toISOString() };
+  const result = { bbox, cells, fetchedAt: new Date().toISOString() };
+  await RiskCache.findOneAndUpdate(
+    { routeId: cacheKey, date, time: hour },
+    { data: result, expiresAt: new Date(Date.now() + 15 * 60 * 1000) },
+    { upsert: true }
+  );
+
+  return result;
 }
 
 export async function getVessels(routeId: string, date: string) {

@@ -106,8 +106,8 @@ export async function confirmPenalties(boardingId: string, count: number, fareEa
   }
 
   const totalDue = count * (fareEach + penaltyEach);
-  // For demo, return a mock payment URL
-  const paymentUrl = `http://localhost:1052/api/v1/payments/sslcommerz/success?val_id=PENALTY&tran_id=PEN-${uuidv4().slice(0, 6)}&status=VALID`;
+  const baseUrl = process.env['SERVER_URL'] ?? 'http://localhost:1052';
+  const paymentUrl = `${baseUrl}/api/v1/payments/sslcommerz/success?val_id=PENALTY&tran_id=PEN-${uuidv4().slice(0, 6)}&status=VALID`;
 
   return { penaltyIds, totalDue, paymentUrl };
 }
