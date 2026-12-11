@@ -12,6 +12,7 @@ import ticketRoutes from './routes/tickets';
 import boardingRoutes from './routes/boarding';
 
 const app = express();
+app.set('trust proxy', 1);
 
 // ── Middleware ────────────────────────────────────────────────────────────────
 app.use(cors({ origin: process.env['CLIENT_URL'] ?? 'http://localhost:5173', credentials: true }));
