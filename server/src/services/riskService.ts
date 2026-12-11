@@ -8,6 +8,16 @@ import '../models/Operator'; // register Operator model for Trip.populate('opera
 // Cache TTL: 1 hour
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
+interface HourlyWeatherData {
+  marineHours: string[];
+  waveHeights: number[];
+  forecastHours: string[];
+  windsKmh: number[];
+  rainPcts: number[];
+}
+
+const hourlyWeatherRequests = new Map<string, Promise<HourlyWeatherData>>();
+
 function riskLevel(score: number): 'low' | 'moderate' | 'high' | 'extreme' {
   if (score < 30) return 'low';
   if (score < 55) return 'moderate';
@@ -30,37 +40,58 @@ async function getRouteCoords(routeId: string) {
   return { lat: fp.lat, lon: fp.lon };
 }
 
+function getHourlyWeather(routeId: string, date: string): Promise<HourlyWeatherData> {
+  const key = `${routeId}:${date}`;
+  const pending = hourlyWeatherRequests.get(key);
+  if (pending) return pending;
+
+  const request = (async () => {
+    const cached = await RiskCache.findOne({ routeId, date, time: 'hourly-weather' });
+    if (cached) return cached.data as unknown as HourlyWeatherData;
+
+    const { lat, lon } = await getRouteCoords(routeId);
+    const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
+    const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,precipitation_probability&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
+
+    const [{ data: marineData }, { data: forecastData }] = await Promise.all([
+      axios.get(marineUrl),
+      axios.get(forecastUrl),
+    ]);
+    const weather: HourlyWeatherData = {
+      marineHours: marineData.hourly?.time ?? [],
+      waveHeights: marineData.hourly?.wave_height ?? [],
+      forecastHours: forecastData.hourly?.time ?? [],
+      windsKmh: forecastData.hourly?.wind_speed_10m ?? [],
+      rainPcts: forecastData.hourly?.precipitation_probability ?? [],
+    };
+
+    await RiskCache.findOneAndUpdate(
+      { routeId, date, time: 'hourly-weather' },
+      { data: weather, expiresAt: new Date(Date.now() + CACHE_TTL_MS) },
+      { upsert: true }
+    );
+
+    return weather;
+  })();
+
+  hourlyWeatherRequests.set(key, request);
+  return request.finally(() => {
+    if (hourlyWeatherRequests.get(key) === request) hourlyWeatherRequests.delete(key);
+  });
+}
+
 export async function getRiskScore(routeId: string, date: string, time: string) {
   // Check cache
   const cached = await RiskCache.findOne({ routeId, date, time });
   if (cached) return cached.data;
 
-  const { lat, lon } = await getRouteCoords(routeId);
-
-  // Open-Meteo Marine API
-  // Fetch marine waves and forecast wind/rain in parallel
-  const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
-  const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,precipitation_probability&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
-
-  const [{ data: marineData }, { data: forecastData }] = await Promise.all([
-    axios.get(marineUrl),
-    axios.get(forecastUrl),
-  ]);
-
+  const weather = await getHourlyWeather(routeId, date);
   const targetHour = `${date}T${time}`.slice(0, 13);
-
-  const mHours: string[] = marineData.hourly?.time ?? [];
-  const waveHeights: number[] = marineData.hourly?.wave_height ?? [];
-  const mIdx = mHours.findIndex((h: string) => h.startsWith(targetHour));
-  const waveM = mIdx >= 0 ? (waveHeights[mIdx] ?? 0) : 0;
-
-  const fHours: string[] = forecastData.hourly?.time ?? [];
-  const windsKmh: number[] = forecastData.hourly?.wind_speed_10m ?? [];
-  const rainPcts: number[] = forecastData.hourly?.precipitation_probability ?? [];
-  const fIdx = fHours.findIndex((h: string) => h.startsWith(targetHour));
-
-  const windKmh = fIdx >= 0 ? (windsKmh[fIdx] ?? 0) : 0;
-  const rainPct = fIdx >= 0 ? (rainPcts[fIdx] ?? 0) : 0;
+  const marineIndex = weather.marineHours.findIndex(hour => hour.startsWith(targetHour));
+  const forecastIndex = weather.forecastHours.findIndex(hour => hour.startsWith(targetHour));
+  const waveM = marineIndex >= 0 ? (weather.waveHeights[marineIndex] ?? 0) : 0;
+  const windKmh = forecastIndex >= 0 ? (weather.windsKmh[forecastIndex] ?? 0) : 0;
+  const rainPct = forecastIndex >= 0 ? (weather.rainPcts[forecastIndex] ?? 0) : 0;
 
   const score = computeScore(waveM, windKmh, rainPct);
   const result = {
