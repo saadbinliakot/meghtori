@@ -40,18 +40,19 @@ async function getRouteCoords(routeId: string) {
   return { lat: fp.lat, lon: fp.lon };
 }
 
-function getHourlyWeather(routeId: string, date: string): Promise<HourlyWeatherData> {
-  const key = `${routeId}:${date}`;
+function getHourlyWeather(routeId: string, startDate: string, endDate = startDate): Promise<HourlyWeatherData> {
+  const cacheDate = startDate === endDate ? startDate : `${startDate}_${endDate}`;
+  const key = `${routeId}:${cacheDate}`;
   const pending = hourlyWeatherRequests.get(key);
   if (pending) return pending;
 
   const request = (async () => {
-    const cached = await RiskCache.findOne({ routeId, date, time: 'hourly-weather' });
+    const cached = await RiskCache.findOne({ routeId, date: cacheDate, time: 'hourly-weather' });
     if (cached) return cached.data as unknown as HourlyWeatherData;
 
     const { lat, lon } = await getRouteCoords(routeId);
-    const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
-    const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,precipitation_probability&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
+    const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height&timezone=Asia%2FDhaka&start_date=${startDate}&end_date=${endDate}`;
+    const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,precipitation_probability&timezone=Asia%2FDhaka&start_date=${startDate}&end_date=${endDate}`;
 
     const [{ data: marineData }, { data: forecastData }] = await Promise.all([
       axios.get(marineUrl),
@@ -66,7 +67,7 @@ function getHourlyWeather(routeId: string, date: string): Promise<HourlyWeatherD
     };
 
     await RiskCache.findOneAndUpdate(
-      { routeId, date, time: 'hourly-weather' },
+      { routeId, date: cacheDate, time: 'hourly-weather' },
       { data: weather, expiresAt: new Date(Date.now() + CACHE_TTL_MS) },
       { upsert: true }
     );
@@ -129,15 +130,51 @@ export async function getRiskDepartures(routeId: string, date: string) {
 }
 
 export async function getRiskOutlook(routeId: string, days: number = 7) {
-  const results = [];
+  const dates: string[] = [];
   for (let i = 0; i < days; i++) {
     const d = new Date();
     d.setDate(d.getDate() + i);
-    const date = d.toISOString().slice(0, 10);
-    const score = await getRiskScore(routeId, date, '08:00');
-    results.push({ date, score: (score as { score: number }).score, level: (score as { level: string }).level });
+    dates.push(d.toISOString().slice(0, 10));
   }
-  return { routeId, days, outlook: results };
+
+  if (dates.length === 0) return { routeId, days, outlook: [] };
+
+  const weather = await getHourlyWeather(routeId, dates[0]!, dates[dates.length - 1]!);
+  const results = await Promise.all(dates.map(async date => {
+    const cached = await RiskCache.findOne({ routeId, date, time: '08:00' });
+    if (cached) return { date, ...(cached.data as { score: number; level: string }) };
+
+    const targetHour = `${date}T08`;
+    const marineIndex = weather.marineHours.findIndex(hour => hour.startsWith(targetHour));
+    const forecastIndex = weather.forecastHours.findIndex(hour => hour.startsWith(targetHour));
+    const waveM = marineIndex >= 0 ? (weather.waveHeights[marineIndex] ?? 0) : 0;
+    const windKmh = forecastIndex >= 0 ? (weather.windsKmh[forecastIndex] ?? 0) : 0;
+    const rainPct = forecastIndex >= 0 ? (weather.rainPcts[forecastIndex] ?? 0) : 0;
+    const score = computeScore(waveM, windKmh, rainPct);
+    const result = {
+      routeId,
+      date,
+      time: '08:00',
+      score,
+      level: riskLevel(score),
+      reasons: { waveHeightM: Math.round(waveM * 10) / 10, windKmh: Math.round(windKmh), rainPct },
+      source: 'open-meteo',
+      fetchedAt: new Date().toISOString(),
+    };
+
+    await RiskCache.findOneAndUpdate(
+      { routeId, date, time: '08:00' },
+      { data: result, expiresAt: new Date(Date.now() + CACHE_TTL_MS) },
+      { upsert: true }
+    );
+    return result;
+  }));
+
+  return {
+    routeId,
+    days,
+    outlook: results.map(({ date, score, level }) => ({ date, score, level })),
+  };
 }
 
 export async function getMarineGrid(bbox: string, time: string) {
