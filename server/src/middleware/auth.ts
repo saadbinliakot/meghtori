@@ -15,7 +15,11 @@ declare global {
 }
 
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
-  const token = req.cookies?.token as string | undefined;
+  const cookieToken = req.cookies?.token as string | undefined;
+  const authHeader = req.headers.authorization;
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+  const token = cookieToken || bearerToken;
+
   if (!token) {
     res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Login required' } });
     return;

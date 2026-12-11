@@ -21,11 +21,27 @@ const updateMeSchema = z.object({
   language: z.enum(['en', 'bn']).optional(),
 });
 
+function cookieOptions() {
+  const isProd = process.env['NODE_ENV'] === 'production';
+  return {
+    httpOnly: true,
+    sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
+    secure: isProd,
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
+}
+
 export async function register(req: Request, res: Response, next: NextFunction) {
   try {
     const { name, email, password, role } = parseOrThrow(registerSchema, req.body);
     const user = await registerUser(name, email, password, role);
-    res.status(201).json({ id: user._id, name: user.name, email: user.email, role: user.role });
+    res.status(201).json({
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      language: user.language,
+    });
   } catch (err) {
     next(err);
   }
@@ -35,16 +51,21 @@ export async function login(req: Request, res: Response, next: NextFunction) {
   try {
     const { email, password } = parseOrThrow(loginSchema, req.body);
     const { user, token } = await loginUser(email, password);
-    res
-      .cookie('token', token, { httpOnly: true, sameSite: 'lax', maxAge: 7 * 24 * 60 * 60 * 1000 })
-      .json({ id: user._id, name: user.name, email: user.email, role: user.role, language: user.language });
+    res.cookie('token', token, cookieOptions()).json({
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      language: user.language,
+    });
   } catch (err) {
     next(err);
   }
 }
 
 export function logout(_req: Request, res: Response) {
-  res.clearCookie('token').json({ ok: true });
+  const { httpOnly, sameSite, secure } = cookieOptions();
+  res.clearCookie('token', { httpOnly, sameSite, secure }).json({ ok: true });
 }
 
 export async function me(req: Request, res: Response, next: NextFunction) {

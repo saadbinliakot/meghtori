@@ -57,6 +57,8 @@ export interface MarineGridPointDTO {
   lat: number;
   lon: number;
   waveM: number | null;
+  windKmh?: number | null;
+  cloudPct?: number | null;
 }
 
 export interface MarineGridDTO {
@@ -87,6 +89,7 @@ export interface StormCellsDTO {
 
 export interface MapVesselDTO {
   tripId: string;
+  routeId?: string;
   vessel: { _id: string; name: string; type: string };
   departureTime: string;
   arrivalTime: string;
@@ -107,8 +110,10 @@ export interface UserDTO {
   language: 'en' | 'bn';
 }
 
+const API_BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '');
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await fetch(`${API_BASE}/api/v1${path}`, {
     credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...(init?.headers ?? {}) },
     ...init,
@@ -129,6 +134,8 @@ export const api = {
 
   findRoute: (from: string, to: string) =>
     request<RouteDTO>(`/routes?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+
+  listAllRoutes: () => request<RouteDTO[]>('/routes/all'),
 
   getRiskScore: (routeId: string, date: string, time: string) =>
     request<RiskScoreDTO>(
@@ -172,10 +179,16 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
 
-  register: (name: string, email: string, password: string) =>
+  register: (name: string, email: string, password: string, role: 'traveller' | 'operator' = 'traveller') =>
     request<UserDTO>('/auth/register', {
       method: 'POST',
-      body: JSON.stringify({ name, email, password, role: 'traveller' }),
+      body: JSON.stringify({ name, email, password, role }),
+    }),
+
+  updateMe: (patch: { name?: string; language?: 'en' | 'bn' }) =>
+    request<UserDTO>('/users/me', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
     }),
 
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),

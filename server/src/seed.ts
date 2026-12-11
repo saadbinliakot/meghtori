@@ -148,17 +148,31 @@ async function seed() {
 
   // ── Vessels ──────────────────────────────────────────────────────────────────
   const vessels = await Vessel.insertMany([
-    { operatorId: operator._id, name: 'BW-01 Meghna',  capacity: 50, type: 'speedboat' },
-    { operatorId: operator._id, name: 'BW-02 Jamuna',  capacity: 80, type: 'launch' },
-    { operatorId: operator._id, name: 'BW-03 Padma',   capacity: 60, type: 'speedboat' },
+    { operatorId: operator._id, name: 'BW-01 Meghna',     capacity: 50, type: 'speedboat' },
+    { operatorId: operator._id, name: 'BW-02 Jamuna',     capacity: 80, type: 'launch' },
+    { operatorId: operator._id, name: 'BW-03 Padma',      capacity: 60, type: 'speedboat' },
+    { operatorId: operator._id, name: 'BW-04 Karnaphuli', capacity: 45, type: 'ferry' },
+    { operatorId: operator._id, name: 'BW-05 Sundarban',  capacity: 70, type: 'launch' },
   ]);
   console.log(`✅ ${vessels.length} vessels seeded`);
 
-  // ── Trips (next 7 days) ───────────────────────────────────────────────────────
-  const route1 = routes[0]!;  // Teknaf → St. Martin's
-  const route2 = routes[4]!;  // Dhaka → Barishal
-  const vessel1 = vessels[0]!;
-  const vessel2 = vessels[1]!;
+  // ── Trips (next 7 days, spreading fleet across Bangladesh ports) ───────────────
+  const routeTeknaf = routes[0]!;     // Teknaf → St. Martin's
+  const routeChittagong = routes[2]!; // Chattogram → Hatiya
+  const routeDhaka = routes[4]!;      // Dhaka → Barishal
+  const routeKaptai = routes[9]!;     // Kaptai → Chattogram
+  const routeBarisal = routes[10]!;   // Barishal → Chandpur
+
+  const [vessel1, vessel2, vessel3, vessel4, vessel5] = vessels;
+
+  const scheduleSpecs: [typeof vessel1, typeof routeTeknaf, number, number][] = [
+    [vessel1!, routeTeknaf,     8,  1200],
+    [vessel1!, routeTeknaf,     14, 1200],
+    [vessel2!, routeDhaka,      21, 650],
+    [vessel3!, routeChittagong, 10, 850],
+    [vessel4!, routeKaptai,     11, 500],
+    [vessel5!, routeBarisal,    9,  550],
+  ];
 
   const tripDocs = [];
   for (let d = 0; d < 7; d++) {
@@ -166,17 +180,20 @@ async function seed() {
     base.setDate(base.getDate() + d);
     base.setHours(0, 0, 0, 0);
 
-    for (const hour of [8, 14]) {
+    for (const [vessel, route, hour, pricePerSeat] of scheduleSpecs) {
       const dep = new Date(base);
       dep.setHours(hour, 0, 0, 0);
-      const arr = new Date(dep.getTime() + route1.usualDurationMin * 60_000);
-      tripDocs.push({ vesselId: vessel1._id, routeId: route1._id, operatorId: operator._id, departureTime: dep, arrivalTime: arr, pricePerSeat: 1200, totalSeats: 50 });
+      const arr = new Date(dep.getTime() + route.usualDurationMin * 60_000);
+      tripDocs.push({
+        vesselId: vessel._id,
+        routeId: route._id,
+        operatorId: operator._id,
+        departureTime: dep,
+        arrivalTime: arr,
+        pricePerSeat,
+        totalSeats: vessel.capacity,
+      });
     }
-
-    const depD = new Date(base);
-    depD.setHours(21, 0, 0, 0);
-    const arrD = new Date(depD.getTime() + route2.usualDurationMin * 60_000);
-    tripDocs.push({ vesselId: vessel2._id, routeId: route2._id, operatorId: operator._id, departureTime: depD, arrivalTime: arrD, pricePerSeat: 650, totalSeats: 80 });
   }
 
   await Trip.insertMany(tripDocs);

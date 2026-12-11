@@ -137,14 +137,18 @@ export async function getMarineGrid(bbox: string, time: string) {
   const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height,swell_wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
   const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
   const gridMarineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${gridLats.join(',')}&longitude=${gridLons.join(',')}&hourly=wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
+  const gridForecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${gridLats.join(',')}&longitude=${gridLons.join(',')}&hourly=wind_speed_10m,cloud_cover&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
 
-  const [{ data: marineData }, { data: forecastData }, { data: gridData }] = await Promise.all([
+  const [{ data: marineData }, { data: forecastData }, { data: gridData }, { data: gridFData }] = await Promise.all([
     axios.get(marineUrl),
     axios.get(forecastUrl),
     axios.get(gridMarineUrl),
+    axios.get(gridForecastUrl),
   ]);
 
   const gridArr = Array.isArray(gridData) ? gridData : [gridData];
+  const gridFArr = Array.isArray(gridFData) ? gridFData : [gridFData];
+
   const points = gridArr.map(
     (
       item: { latitude?: number; longitude?: number; hourly?: { time?: string[]; wave_height?: (number | null)[] } },
@@ -154,10 +158,21 @@ export async function getMarineGrid(bbox: string, time: string) {
       const waves: (number | null)[] = item.hourly?.wave_height ?? [];
       const hIdx = times.findIndex(t => t.startsWith(targetHour));
       const waveM = hIdx >= 0 ? (waves[hIdx] ?? null) : null;
+
+      const fItem = gridFArr[idx] as {
+        hourly?: { time?: string[]; wind_speed_10m?: (number | null)[]; cloud_cover?: (number | null)[] };
+      } | undefined;
+      const fTimes: string[] = fItem?.hourly?.time ?? [];
+      const fIdx = fTimes.findIndex(t => t.startsWith(targetHour));
+      const windKmh = fIdx >= 0 ? (fItem?.hourly?.wind_speed_10m?.[fIdx] ?? null) : null;
+      const cloudPct = fIdx >= 0 ? (fItem?.hourly?.cloud_cover?.[fIdx] ?? null) : null;
+
       return {
         lat: parseFloat(gridLats[idx] ?? String(item.latitude ?? 0)),
         lon: parseFloat(gridLons[idx] ?? String(item.longitude ?? 0)),
         waveM,
+        windKmh,
+        cloudPct,
       };
     }
   );
@@ -225,21 +240,27 @@ export async function getVessels(routeId: string, date: string) {
   const Route_ = (await import('../models/Route')).default;
   const Trip = (await import('../models/Trip')).default;
 
-  const route = await Route_.findOne({ routeId });
-  if (!route) return { routeId, date, vessels: [] };
-
   const start = new Date(`${date}T00:00:00+06:00`);
   const end = new Date(`${date}T23:59:59+06:00`);
 
-  const trips = await Trip.find({
-    routeId: route._id,
-    departureTime: { $gte: start, $lte: end },
-  }).populate('vesselId', 'name type').populate('operatorId', 'companyName');
+  const tripFilter: Record<string, unknown> = { departureTime: { $gte: start, $lte: end } };
+  if (routeId !== 'all') {
+    const route = await Route_.findOne({ routeId });
+    if (!route) return { routeId, date, vessels: [] };
+    tripFilter['routeId'] = route._id;
+  }
+
+  const trips = await Trip.find(tripFilter)
+    .populate('vesselId', 'name type')
+    .populate('operatorId', 'companyName')
+    .populate('routeId', 'routeId');
 
   return {
-    routeId, date,
+    routeId,
+    date,
     vessels: trips.map(t => ({
       tripId: t._id,
+      routeId: (t.routeId as unknown as { routeId?: string })?.routeId ?? routeId,
       vessel: t.vesselId,
       departureTime: t.departureTime,
       arrivalTime: t.arrivalTime,

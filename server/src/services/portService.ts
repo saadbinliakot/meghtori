@@ -36,3 +36,9 @@ export async function findRoute(from: string, to: string) {
   if (!route) throw Object.assign(new Error('No route found'), { status: 404, code: 'ROUTE_NOT_FOUND' });
   return route;
 }
+
+export async function listAllRoutes() {
+  return Route.find({ active: true })
+    .populate('fromPort', 'code name nameBn lat lon')
+    .populate('toPort', 'code name nameBn lat lon');
+}

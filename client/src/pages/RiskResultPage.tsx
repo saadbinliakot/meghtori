@@ -13,6 +13,7 @@ import {
 import { PixelSprite } from '../components/PixelSprite';
 import { Badge, Button, Panel } from '../components/PixelUI';
 import { RouteMap } from '../components/RouteMap';
+import { todayBdDate } from '../utils/mapHelpers';
 
 function riskTextColor(level: RiskLevel): string {
   if (level === 'low') return 'text-green';
@@ -41,11 +42,12 @@ export function RiskResultPage() {
   const { t, i18n } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const routeId = searchParams.get('routeId') ?? 'r_teknaf_stmartin';
-  const from = searchParams.get('from') ?? 'TEKNAF';
-  const to = searchParams.get('to') ?? 'STMARTIN';
-  const date = searchParams.get('date') ?? new Date().toISOString().slice(0, 10);
+  const routeId = searchParams.get('routeId') ?? '';
+  const from = searchParams.get('from') ?? '';
+  const to = searchParams.get('to') ?? '';
+  const date = searchParams.get('date') ?? todayBdDate();
   const time = searchParams.get('time') ?? '08:00';
+  const hasRoute = Boolean(routeId && from && to);
 
   const [route, setRoute] = useState<RouteDTO | null>(null);
   const [risk, setRisk] = useState<RiskScoreDTO | null>(null);
@@ -57,9 +59,10 @@ export function RiskResultPage() {
   const [loadedKey, setLoadedKey] = useState('');
   const [error, setError] = useState('');
   const [moduleNotice, setModuleNotice] = useState('');
-  const loading = loadedKey !== requestKey;
+  const loading = hasRoute && loadedKey !== requestKey;
 
   useEffect(() => {
+    if (!hasRoute) return;
     let active = true;
 
     Promise.all([
@@ -84,12 +87,13 @@ export function RiskResultPage() {
       });
 
     return () => { active = false; };
-  }, [requestKey, routeId, from, to, date, time, t]);
+  }, [hasRoute, requestKey, routeId, from, to, date, time, t]);
 
   useEffect(() => {
+    if (!hasRoute) return;
     const lang = i18n.language === 'bn' ? 'bn' : 'en';
     api.getAdvice(routeId, date, time, lang).then(setAdvice).catch(() => {});
-  }, [routeId, date, time, i18n.language]);
+  }, [hasRoute, routeId, date, time, i18n.language]);
 
   const selectSlot = (newDate: string, newTime: string) => {
     const next = new URLSearchParams(searchParams);
@@ -110,6 +114,20 @@ export function RiskResultPage() {
     ? (i18n.language === 'bn' ? route.toPort.nameBn : route.toPort.name)
     : to;
 
+  if (!hasRoute) {
+    return (
+      <main className="mx-auto max-w-4xl px-4 py-12">
+        <Panel className="space-y-4 p-8 text-center">
+          <h1 className="pixel-title text-sm text-sun">{t('risk.noRouteTitle')}</h1>
+          <p className="text-sm text-muted">{t('risk.noRouteHint')}</p>
+          <Link to="/plan" className="inline-block">
+            <Button variant="pink">{t('risk.pickRouteBtn')}</Button>
+          </Link>
+        </Panel>
+      </main>
+    );
+  }
+
   if (loading && !risk) {
     return (
       <main className="mx-auto max-w-7xl px-4 py-12">
@@ -125,7 +143,7 @@ export function RiskResultPage() {
       <main className="mx-auto max-w-7xl px-4 py-12">
         <Panel className="space-y-4 p-8">
           <p className="text-base text-pink">{error || t('risk.loadError')}</p>
-          <Link to="/" className="inline-block">
+          <Link to="/plan" className="inline-block">
             <Button variant="teal">{t('risk.backHome')}</Button>
           </Link>
         </Panel>
@@ -155,7 +173,7 @@ export function RiskResultPage() {
               )}
             </div>
           </div>
-          <Link to="/">
+          <Link to="/plan">
             <Button variant="panel" className="text-[10px]">
               {t('risk.backHome')}
             </Button>
@@ -175,8 +193,8 @@ export function RiskResultPage() {
                   </p>
                 </div>
 
-                <div className="flex-1">
-                  <div className="grid grid-cols-15 gap-1.5">
+                <div className="flex-1 min-w-[220px]">
+                  <div className="grid grid-cols-[repeat(15,minmax(0,1fr))] gap-1">
                     {Array.from({ length: totalBlocks }).map((_, idx) => {
                       const active = idx < filledBlocks;
                       let colorClass = 'bg-night border-edge/40';
@@ -243,7 +261,7 @@ export function RiskResultPage() {
                           {Array.from({ length: blocks }).map((_, idx) => (
                             <span
                               key={idx}
-                              className={`block h-3 w-7 border border-night ${riskBgColor(day.level)}`}
+                              className={`block h-3 w-full max-w-7 border border-night ${riskBgColor(day.level)}`}
                             />
                           ))}
                         </div>
@@ -303,9 +321,14 @@ export function RiskResultPage() {
             <Button variant="pink" onClick={triggerModule2Notice} className="w-full">
               {t('risk.bookGuarantee')}
             </Button>
-            <Button variant="teal" onClick={triggerModule2Notice} className="w-full">
-              {t('risk.openStormMap')}
-            </Button>
+            <Link
+              to={`/map?routeId=${encodeURIComponent(routeId)}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&date=${encodeURIComponent(date)}&time=${encodeURIComponent(time)}`}
+              className="block"
+            >
+              <Button variant="teal" className="w-full">
+                {t('risk.openStormMap')}
+              </Button>
+            </Link>
 
             {moduleNotice && (
               <p className="border-2 border-sun bg-panel px-3 py-2 text-center text-xs text-sun">

@@ -1,12 +1,27 @@
 {
   "brand": "MEGHTORI",
   "nav": {
+    "home": "Home",
     "planTrip": "Plan trip",
+    "stormMap": "Storm map",
     "bookings": "My bookings",
     "alerts": "Alerts",
-    "help": "Help",
     "account": "Account",
-    "comingSoon": "Coming in Module 2"
+    "login": "Login",
+    "comingSoon": "Coming in the next module"
+  },
+  "landing": {
+    "eyebrow": "BANGLADESH WATERWAY SAFETY",
+    "title": "MEGHTORI",
+    "subtitle": "Know before you go. Real-time marine risk scores, weather advice, and a live pixel storm map for Bangladesh waterways.",
+    "startJourney": "Start your journey",
+    "openMap": "Live storm map",
+    "feature1Title": "ROUTE RISK SCORE",
+    "feature1Desc": "0–100 risk score computed from live wave, wind, and rain forecasts",
+    "feature2Title": "LIVE STORM MAP",
+    "feature2Desc": "Satellite clouds, waves, wind, and all river routes on one pixel map",
+    "feature3Title": "BANGLA & ENGLISH ADVICE",
+    "feature3Desc": "Clear Go or Wait guidance in simple Bangla and English"
   },
   "home": {
     "title": "CHART YOUR NEXT VOYAGE",
@@ -41,15 +56,21 @@
     "waveMod": "1–2m",
     "waveHigh": "≥2m",
     "waveCell": "Wave: {{m}} m",
+    "layerClouds": "CLOUDS",
+    "layerRain": "RAIN",
     "layerWaves": "WAVES",
+    "layerWind": "WIND",
     "layerLabels": "PLACES",
     "layerBoats": "BOATS",
     "layerStorms": "STORMS",
-    "satelliteNote": "Satellite-informed forecast (Open-Meteo)",
+    "satelliteNote": "Satellite-informed forecast (Open-Meteo & NASA GIBS)",
     "disclaimer": "Advice only. Follow official BMD warnings.",
     "bookGuarantee": "BOOK WITH STORM GUARANTEE",
     "openStormMap": "OPEN STORM MAP",
     "backHome": "CHANGE ROUTE",
+    "noRouteTitle": "NO ROUTE SELECTED",
+    "noRouteHint": "Choose your departure, destination, and travel date first to check route risk and advice.",
+    "pickRouteBtn": "PLAN A TRIP",
     "loading": "Loading marine risk data...",
     "loadError": "Could not load risk data. Check that the server is running.",
     "distance": "{{km}} KM · ~{{min}} MIN",
@@ -71,14 +92,39 @@
       "reroute": "REROUTE!"
     }
   },
+  "stormMap": {
+    "title": "LIVE STORM MAP",
+    "tapHint": "Showing weather and docked boats across Bangladesh ports.",
+    "noDirectionHint": "Tap any route to see its current risk and departure options.",
+    "tapForRisk": "Tap to view risk",
+    "planTripCta": "PLAN TRIP & CHECK RISK",
+    "clearRoute": "SHOW ALL STATIONS",
+    "stationedBoats": "Stationed boats ({{count}})",
+    "dockedAt": "Stationed at {{port}}",
+    "nextDep": "Next departure: {{time}}",
+    "viewAdvice": "VIEW ADVICE",
+    "rainBandTitle": "RAIN BAND",
+    "noStorm": "No active storm cell near this crossing.",
+    "legendLow": "Low",
+    "legendMed": "Medium",
+    "legendHigh": "High",
+    "currentScore": "Current risk"
+  },
   "auth": {
     "title": "ACCOUNT",
+    "subtitle": "Sign in or create an account to save your language and profile.",
     "login": "Login",
     "register": "Register",
     "logout": "Logout",
-    "name": "Name",
+    "saveProfile": "Save profile",
+    "saved": "Saved",
+    "name": "Full name",
     "email": "Email",
-    "password": "Password",
-    "close": "Close"
+    "password": "Password (min 6 chars)",
+    "role": "Account role",
+    "traveller": "Traveller",
+    "operator": "Boat operator",
+    "language": "Preferred language",
+    "loggedInAs": "Signed in as"
   }
 }

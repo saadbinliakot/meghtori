@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { api, type PortDTO } from '../api/client';
 import { PixelSprite } from '../components/PixelSprite';
 import { Badge, Button, Panel } from '../components/PixelUI';
+import { todayBdDate } from '../utils/mapHelpers';
 
 const STARS = [
   { top: '12%', left: '8%', color: '#FFD93D', delay: '0s' },
@@ -41,7 +42,7 @@ function PortInput({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="relative md:col-span-3">
+    <div className="relative">
       <label className="mb-1.5 block text-xs text-muted">{label}</label>
       <input
         type="text"
@@ -87,18 +88,18 @@ function matchPortCode(text: string, list: PortDTO[]): string {
   return hit?.code ?? '';
 }
 
-export function HomePage() {
+export function PlanTripPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
 
   const [fromPorts, setFromPorts] = useState<PortDTO[]>([]);
   const [toPorts, setToPorts] = useState<PortDTO[]>([]);
-  const [fromCode, setFromCode] = useState('TEKNAF');
-  const [toCode, setToCode] = useState('STMARTIN');
+  const [fromCode, setFromCode] = useState('');
+  const [toCode, setToCode] = useState('');
   const [fromText, setFromText] = useState('');
   const [toText, setToText] = useState('');
 
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayBdDate);
   const [passengers, setPassengers] = useState(2);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -108,22 +109,26 @@ export function HomePage() {
   useEffect(() => {
     api.searchPorts('').then(list => {
       setFromPorts(list);
-      const defFrom = list.find(p => p.code === fromCode);
-      if (defFrom) setFromText(getPortLabel(defFrom, i18n.language));
+      if (fromCode) {
+        const picked = list.find(p => p.code === fromCode);
+        if (picked) setFromText(getPortLabel(picked, i18n.language));
+      }
     }).catch(() => {});
   }, [i18n.language, fromCode]);
 
   useEffect(() => {
-    if (!fromCode) return;
-    api.searchPorts('', fromCode).then(list => {
+    api.searchPorts('', fromCode || undefined).then(list => {
       setToPorts(list);
-      setToCode(prev => {
-        const valid = list.find(p => p.code === prev) ?? list[0];
-        if (valid) setToText(getPortLabel(valid, i18n.language));
-        return valid?.code ?? '';
-      });
+      if (!toCode) return;
+      const valid = list.find(p => p.code === toCode);
+      if (valid) {
+        setToText(getPortLabel(valid, i18n.language));
+      } else {
+        setToCode('');
+        setToText('');
+      }
     }).catch(() => {});
-  }, [fromCode, i18n.language]);
+  }, [fromCode, toCode, i18n.language]);
 
   const queryFromPorts = async (q: string) => {
     try {
@@ -191,22 +196,22 @@ export function HomePage() {
           <PixelSprite name="cloud" scale={5} />
         </div>
 
-        {/* Lighthouse beam */}
+        {/* Lighthouse beam anchored right onto the lighthouse lantern */}
         <div
-          className="pointer-events-none absolute right-20 top-36 hidden h-24 w-72 opacity-15 md:block"
+          className="pointer-events-none absolute bottom-20 right-24 hidden h-24 w-72 opacity-15 md:block"
           style={{
             background: '#F4F1FF',
-            clipPath: 'polygon(100% 35%, 100% 55%, 0% 100%, 0% 0%)',
+            clipPath: 'polygon(100% 35%, 100% 50%, 0% 100%, 0% 0%)',
           }}
         />
 
         {/* Sea horizon & stepped waves */}
         <div className="pixel-waves-bar absolute inset-x-0 bottom-0 h-20 border-t-4 border-[#6C2BD9]/60" />
 
-        <div className="anim-bob absolute bottom-12 left-8 md:left-24">
+        <div className="anim-bob absolute bottom-14 left-8 md:left-24">
           <PixelSprite name="whale" scale={6} />
         </div>
-        <div className="anim-bob absolute bottom-12 left-1/2 -translate-x-1/2">
+        <div className="anim-bob absolute bottom-14 left-1/2 -translate-x-1/2">
           <PixelSprite name="ferry" scale={10} />
         </div>
         <div className="absolute bottom-14 right-8 md:right-20">
@@ -215,14 +220,17 @@ export function HomePage() {
       </section>
 
       {/* Overlapping Search Panel */}
-      <section className="relative z-10 mx-auto -mt-14 max-w-5xl px-4">
+      <section className="relative z-10 mx-auto -mt-10 max-w-5xl px-4">
         <Panel className="p-6 md:p-8">
           <h1 className="pixel-title text-lg leading-relaxed text-ink md:text-2xl">
             {t('home.title')}
           </h1>
           <p className="mt-2 text-sm text-muted md:text-base">{t('home.subtitle')}</p>
 
-          <form onSubmit={handleSubmit} className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-12 md:items-end">
+          <form
+            onSubmit={handleSubmit}
+            className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-[1.4fr_1.4fr_1fr_0.7fr_auto] md:items-end"
+          >
             <PortInput
               label={t('home.from')}
               placeholder={t('home.selectPort')}
@@ -245,7 +253,7 @@ export function HomePage() {
               onSelectPort={p => { setToCode(p.code); setToText(portLabel(p)); }}
             />
 
-            <div className="md:col-span-2">
+            <div>
               <label className="mb-1.5 block text-xs text-muted">{t('home.date')}</label>
               <input
                 type="date"
@@ -255,7 +263,7 @@ export function HomePage() {
               />
             </div>
 
-            <div className="md:col-span-2">
+            <div>
               <label className="mb-1.5 block text-xs text-muted">{t('home.passengers')}</label>
               <input
                 type="number"
@@ -267,8 +275,8 @@ export function HomePage() {
               />
             </div>
 
-            <div className="md:col-span-2">
-              <Button type="submit" disabled={loading} variant="pink" className="w-full py-3.5">
+            <div>
+              <Button type="submit" disabled={loading} variant="pink" className="w-full whitespace-nowrap px-5 py-3.5">
                 {loading ? t('home.checking') : t('home.checkRisk')}
               </Button>
             </div>

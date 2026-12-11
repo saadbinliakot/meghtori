@@ -1,6 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { searchPorts, findRoute } from '../services/portService';
+import { searchPorts, findRoute, listAllRoutes } from '../services/portService';
 import {
   getRiskScore, getRiskDepartures, getRiskOutlook,
   getMarineGrid, getStormCells, getVessels,
@@ -41,6 +41,14 @@ export async function getRoute(req: Request, res: Response, next: NextFunction) 
   try {
     const { from, to } = parseOrThrow(routesQuerySchema, req.query);
     res.json(await findRoute(from, to));
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getAllRoutes(_req: Request, res: Response, next: NextFunction) {
+  try {
+    res.json(await listAllRoutes());
   } catch (err) {
     next(err);
   }

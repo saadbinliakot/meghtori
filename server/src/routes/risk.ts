@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import {
-  listPorts, getRoute, riskScore, riskDepartures, riskOutlook,
+  listPorts, getRoute, getAllRoutes, riskScore, riskDepartures, riskOutlook,
   advice, marineGrid, stormCells, vessels,
 } from '../controllers/riskController';
 
@@ -9,6 +9,7 @@ const router = Router();
 const adviceLimiter = rateLimit({ windowMs: 60_000, max: 10 });
 
 router.get('/ports', listPorts);
+router.get('/routes/all', getAllRoutes);
 router.get('/routes', getRoute);
 router.get('/risk/score', riskScore);
 router.get('/risk/departures', riskDepartures);
