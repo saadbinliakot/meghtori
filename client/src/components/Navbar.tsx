@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PixelSprite } from './PixelSprite';
@@ -8,7 +7,6 @@ export function Navbar() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const { user, updateProfile } = useAuth();
-  const [notice, setNotice] = useState('');
 
   const toggleLang = () => {
     const next: 'en' | 'bn' = i18n.language === 'bn' ? 'en' : 'bn';
@@ -17,11 +15,6 @@ export function Navbar() {
     if (user) {
       updateProfile({ language: next }).catch(() => {});
     }
-  };
-
-  const showModuleNotice = () => {
-    setNotice(t('nav.comingSoon'));
-    window.setTimeout(() => setNotice(''), 2500);
   };
 
   const badgeText = user
@@ -56,20 +49,12 @@ export function Navbar() {
               <Link to="/map" className={navLinkClass('/map')}>
                 {t('nav.stormMap')}
               </Link>
-              <button
-                type="button"
-                onClick={showModuleNotice}
-                className="cursor-pointer border-0 bg-transparent p-0 text-sm text-muted hover:text-ink"
-              >
+              <Link to="/team-modules" className={navLinkClass('/team-modules')}>
                 {t('nav.bookings')}
-              </button>
-              <button
-                type="button"
-                onClick={showModuleNotice}
-                className="cursor-pointer border-0 bg-transparent p-0 text-sm text-muted hover:text-ink"
-              >
+              </Link>
+              <Link to="/module3" className={navLinkClass('/module3')}>
                 {t('nav.alerts')}
-              </button>
+              </Link>
             </nav>
           </div>
 
@@ -92,11 +77,6 @@ export function Navbar() {
         </div>
       </header>
 
-      {notice && (
-        <div className="fixed bottom-4 right-4 z-[1000] border-4 border-sun bg-panel px-4 py-2 text-xs text-sun shadow-[4px_4px_0_0_#050816]">
-          {notice}
-        </div>
-      )}
     </>
   );
 }

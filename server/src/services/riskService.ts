@@ -1,6 +1,7 @@
 import axios from 'axios';
 import RiskCache from '../models/RiskCache';
 import Route from '../models/Route';
+import Trip from '../models/Trip';
 import Port from '../models/Port';
 import '../models/Vessel'; // register Vessel model for Trip.populate('vesselId')
 import '../models/Operator'; // register Operator model for Trip.populate('operatorId')
@@ -305,15 +306,12 @@ export async function getStormCells(bbox: string) {
 }
 
 export async function getVessels(routeId: string, date: string) {
-  const Route_ = (await import('../models/Route')).default;
-  const Trip = (await import('../models/Trip')).default;
-
   const start = new Date(`${date}T00:00:00+06:00`);
   const end = new Date(`${date}T23:59:59+06:00`);
 
   const tripFilter: Record<string, unknown> = { departureTime: { $gte: start, $lte: end } };
   if (routeId !== 'all') {
-    const route = await Route_.findOne({ routeId });
+    const route = await Route.findOne({ routeId });
     if (!route) return { routeId, date, vessels: [] };
     tripFilter['routeId'] = route._id;
   }
@@ -326,7 +324,7 @@ export async function getVessels(routeId: string, date: string) {
   return {
     routeId,
     date,
-    vessels: trips.map(t => ({
+    vessels: (trips as Array<{ _id: unknown; routeId: unknown; vesselId: unknown; departureTime: Date; arrivalTime: Date }>).map(t => ({
       tripId: t._id,
       routeId: (t.routeId as unknown as { routeId?: string })?.routeId ?? routeId,
       vessel: t.vesselId,

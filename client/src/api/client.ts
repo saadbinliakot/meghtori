@@ -110,6 +110,30 @@ export interface UserDTO {
   language: 'en' | 'bn';
 }
 
+export interface Module3PreferencesDTO {
+  webPush: boolean;
+  telegram: boolean;
+  telegramChatId: string;
+  language: 'en' | 'bn';
+}
+
+export interface SavedTripDTO {
+  _id?: string;
+  routeId: string;
+  fromCode: string;
+  toCode: string;
+  date: string;
+  time: string;
+  latestForecast: Record<string, unknown>;
+}
+
+export interface SosEventDTO {
+  lat: number;
+  lon: number;
+  accuracyM: number;
+  emergencyContacts: string[];
+}
+
 const API_BASE = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/$/, '');
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -192,4 +216,22 @@ export const api = {
     }),
 
   logout: () => request<{ ok: boolean }>('/auth/logout', { method: 'POST' }),
+
+  getModule3Preferences: () => request<Module3PreferencesDTO>('/module3/preferences'),
+  updateModule3Preferences: (preferences: Module3PreferencesDTO) =>
+    request<Module3PreferencesDTO>('/module3/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(preferences),
+    }),
+  getModule3Trips: () => request<SavedTripDTO[]>('/module3/trips'),
+  saveModule3Trip: (trip: SavedTripDTO) =>
+    request<SavedTripDTO>('/module3/trips', {
+      method: 'POST',
+      body: JSON.stringify(trip),
+    }),
+  sendSos: (event: SosEventDTO) =>
+    request<{ _id: string }>('/module3/sos', {
+      method: 'POST',
+      body: JSON.stringify(event),
+    }),
 };
