@@ -81,7 +81,9 @@ function getHourlyWeather(routeId: string, startDate: string, endDate = startDat
       ]);
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 429) {
-        throw Object.assign(new Error('Weather provider is temporarily rate-limited. Please retry shortly.'), {
+        const stale = await RiskCache.findOne({ routeId, date: cacheDate, time: 'hourly-weather' }).sort({ expiresAt: -1 });
+        if (stale) return stale.data as unknown as HourlyWeatherData;
+        throw Object.assign(new Error('Weather data is temporarily unavailable because the provider is rate-limited. Please retry shortly.'), {
           status: 503,
           code: 'WEATHER_RATE_LIMITED',
         });
@@ -237,20 +239,27 @@ export async function getMarineGrid(bbox: string, time: string) {
   const gridMarineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${gridLats.join(',')}&longitude=${gridLons.join(',')}&hourly=wave_height&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
   const gridForecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${gridLats.join(',')}&longitude=${gridLons.join(',')}&hourly=wind_speed_10m,cloud_cover&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
 
-  const [{ data: marineData }, { data: forecastData }, { data: gridData }, { data: gridFData }] = await Promise.all([
-    getWithRetry(marineUrl),
-    getWithRetry(forecastUrl),
-    getWithRetry(gridMarineUrl),
-    getWithRetry(gridForecastUrl),
-  ]).catch(error => {
+  let responses;
+  try {
+    responses = await Promise.all([
+      getWithRetry(marineUrl),
+      getWithRetry(forecastUrl),
+      getWithRetry(gridMarineUrl),
+      getWithRetry(gridForecastUrl),
+    ]);
+  } catch (error) {
     if (axios.isAxiosError(error) && error.response?.status === 429) {
-      throw Object.assign(new Error('Weather provider is temporarily rate-limited. Please retry shortly.'), {
+      const stale = await RiskCache.findOne({ routeId: cacheKey }).sort({ expiresAt: -1 });
+      if (stale) return stale.data;
+      throw Object.assign(new Error('Weather data is temporarily unavailable because the provider is rate-limited. Please retry shortly.'), {
         status: 503,
         code: 'WEATHER_RATE_LIMITED',
       });
     }
     throw error;
-  });
+  }
+
+  const [{ data: marineData }, { data: forecastData }, { data: gridData }, { data: gridFData }] = responses;
 
   const gridArr = Array.isArray(gridData) ? gridData : [gridData];
   const gridFArr = Array.isArray(gridFData) ? gridFData : [gridFData];
@@ -319,9 +328,11 @@ export async function getStormCells(bbox: string) {
   const lon = ((minLon + maxLon) / 2).toFixed(4);
 
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation,precipitation_probability&timezone=Asia%2FDhaka&forecast_days=1`;
-  const { data } = await getWithRetry(url).catch(error => {
+  const { data } = await getWithRetry(url).catch(async error => {
     if (axios.isAxiosError(error) && error.response?.status === 429) {
-      throw Object.assign(new Error('Weather provider is temporarily rate-limited. Please retry shortly.'), {
+      const stale = await RiskCache.findOne({ routeId: cacheKey }).sort({ expiresAt: -1 });
+      if (stale) return { data: stale.data };
+      throw Object.assign(new Error('Weather data is temporarily unavailable because the provider is rate-limited. Please retry shortly.'), {
         status: 503,
         code: 'WEATHER_RATE_LIMITED',
       });
