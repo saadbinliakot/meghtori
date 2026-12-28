@@ -3,6 +3,7 @@ import User from '../models/User';
 import Operator from '../models/Operator';
 import Vessel from '../models/Vessel';
 import Trip from '../models/Trip';
+import CoreRoute from '../models/Route';
 import { OwnedRoute } from './models';
 import bcrypt from 'bcryptjs';
 
@@ -19,6 +20,34 @@ const ports = [
 ];
 export async function seedCatalog(){
   for(const p of ports) await Port.updateOne({code:p.code},{$setOnInsert:p},{upsert:true});
+
+  const routeSpecs = [
+    ['r_teknaf_stmartin','TEKNAF','STMARTIN',27,150],
+    ['r_stmartin_teknaf','STMARTIN','TEKNAF',27,150],
+    ['r_chittagong_hatiya','CHITTAGONG','HATIYA',90,300],
+    ['r_hatiya_chittagong','HATIYA','CHITTAGONG',90,300],
+    ['r_dhaka_barisal','DHAKA','BARISAL',142,480],
+    ['r_barisal_dhaka','BARISAL','DHAKA',142,480],
+    ['r_dhaka_chandpur','DHAKA','CHANDPUR',67,180],
+    ['r_chandpur_dhaka','CHANDPUR','DHAKA',67,180],
+    ['r_chittagong_kaptai','CHITTAGONG','KAPTAI',59,240],
+    ['r_kaptai_chittagong','KAPTAI','CHITTAGONG',59,240],
+    ['r_barisal_chandpur','BARISAL','CHANDPUR',76,210],
+    ['r_chandpur_barisal','CHANDPUR','BARISAL',76,210],
+    ['r_dhaka_hatiya','DHAKA','HATIYA',181,600],
+    ['r_hatiya_dhaka','HATIYA','DHAKA',181,600],
+  ] as const;
+  for (const [routeId,fromCode,toCode,distanceKm,usualDurationMin] of routeSpecs) {
+    const fromPort = await Port.findOne({ code: fromCode });
+    const toPort = await Port.findOne({ code: toCode });
+    if (!fromPort || !toPort) continue;
+    await CoreRoute.updateOne(
+      { routeId },
+      { $setOnInsert: { routeId, fromPort: fromPort._id, toPort: toPort._id, distanceKm, usualDurationMin, waypoints: [], active: true } },
+      { upsert: true }
+    );
+  }
+
   if(process.env.TEAM_ADMIN_EMAIL && process.env.TEAM_ADMIN_PASSWORD){
     const email=process.env.TEAM_ADMIN_EMAIL.toLowerCase();
     if(process.env.TEAM_ADMIN_PASSWORD.length<8) throw new Error('Admin password must be at least 8 characters');

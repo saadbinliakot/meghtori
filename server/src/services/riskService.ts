@@ -19,6 +19,23 @@ interface HourlyWeatherData {
 
 const hourlyWeatherRequests = new Map<string, Promise<HourlyWeatherData>>();
 
+async function getWithRetry(url: string, attempts = 3) {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    try {
+      return await axios.get(url);
+    } catch (error) {
+      lastError = error;
+      const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+      if (status !== 429) throw error;
+      if (attempt < attempts - 1) {
+        await new Promise(resolve => setTimeout(resolve, 500 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastError;
+}
+
 function riskLevel(score: number): 'low' | 'moderate' | 'high' | 'extreme' {
   if (score < 30) return 'low';
   if (score < 55) return 'moderate';
@@ -55,10 +72,22 @@ function getHourlyWeather(routeId: string, startDate: string, endDate = startDat
     const marineUrl = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}&hourly=wave_height&timezone=Asia%2FDhaka&start_date=${startDate}&end_date=${endDate}`;
     const forecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=wind_speed_10m,precipitation_probability&timezone=Asia%2FDhaka&start_date=${startDate}&end_date=${endDate}`;
 
-    const [{ data: marineData }, { data: forecastData }] = await Promise.all([
-      axios.get(marineUrl),
-      axios.get(forecastUrl),
-    ]);
+    let marineData: { hourly?: { time?: string[]; wave_height?: number[] } };
+    let forecastData: { hourly?: { time?: string[]; wind_speed_10m?: number[]; precipitation_probability?: number[] } };
+    try {
+      [ { data: marineData }, { data: forecastData } ] = await Promise.all([
+        getWithRetry(marineUrl),
+        getWithRetry(forecastUrl),
+      ]);
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 429) {
+        throw Object.assign(new Error('Weather provider is temporarily rate-limited. Please retry shortly.'), {
+          status: 503,
+          code: 'WEATHER_RATE_LIMITED',
+        });
+      }
+      throw error;
+    }
     const weather: HourlyWeatherData = {
       marineHours: marineData.hourly?.time ?? [],
       waveHeights: marineData.hourly?.wave_height ?? [],
@@ -209,11 +238,19 @@ export async function getMarineGrid(bbox: string, time: string) {
   const gridForecastUrl = `https://api.open-meteo.com/v1/forecast?latitude=${gridLats.join(',')}&longitude=${gridLons.join(',')}&hourly=wind_speed_10m,cloud_cover&timezone=Asia%2FDhaka&start_date=${date}&end_date=${date}`;
 
   const [{ data: marineData }, { data: forecastData }, { data: gridData }, { data: gridFData }] = await Promise.all([
-    axios.get(marineUrl),
-    axios.get(forecastUrl),
-    axios.get(gridMarineUrl),
-    axios.get(gridForecastUrl),
-  ]);
+    getWithRetry(marineUrl),
+    getWithRetry(forecastUrl),
+    getWithRetry(gridMarineUrl),
+    getWithRetry(gridForecastUrl),
+  ]).catch(error => {
+    if (axios.isAxiosError(error) && error.response?.status === 429) {
+      throw Object.assign(new Error('Weather provider is temporarily rate-limited. Please retry shortly.'), {
+        status: 503,
+        code: 'WEATHER_RATE_LIMITED',
+      });
+    }
+    throw error;
+  });
 
   const gridArr = Array.isArray(gridData) ? gridData : [gridData];
   const gridFArr = Array.isArray(gridFData) ? gridFData : [gridFData];
@@ -282,7 +319,15 @@ export async function getStormCells(bbox: string) {
   const lon = ((minLon + maxLon) / 2).toFixed(4);
 
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=precipitation,precipitation_probability&timezone=Asia%2FDhaka&forecast_days=1`;
-  const { data } = await axios.get(url);
+  const { data } = await getWithRetry(url).catch(error => {
+    if (axios.isAxiosError(error) && error.response?.status === 429) {
+      throw Object.assign(new Error('Weather provider is temporarily rate-limited. Please retry shortly.'), {
+        status: 503,
+        code: 'WEATHER_RATE_LIMITED',
+      });
+    }
+    throw error;
+  });
   const precip: number[] = data.hourly?.precipitation ?? [];
   const maxPrecip = Math.max(0, ...precip);
 
