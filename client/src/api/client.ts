@@ -32,6 +32,7 @@ export interface RiskScoreDTO {
     rainPct: number;
   };
   source: string;
+  providerStatus?: 'live' | 'degraded';
   fetchedAt: string;
 }
 

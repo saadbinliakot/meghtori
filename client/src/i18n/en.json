@@ -73,6 +73,7 @@
     "pickRouteBtn": "PLAN A TRIP",
     "loading": "Loading marine risk data...",
     "loadError": "Could not load risk data. Check that the server is running.",
+    "degradedWarning": "Live weather is temporarily unavailable due to provider rate limits. This is a fallback estimate, not a verified forecast.",
     "distance": "{{km}} KM · ~{{min}} MIN",
     "levels": {
       "low": "LOW RISK",

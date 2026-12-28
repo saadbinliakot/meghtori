@@ -15,6 +15,7 @@ interface HourlyWeatherData {
   forecastHours: string[];
   windsKmh: number[];
   rainPcts: number[];
+  providerStatus?: 'live' | 'degraded';
 }
 
 const hourlyWeatherRequests = new Map<string, Promise<HourlyWeatherData>>();
@@ -83,10 +84,32 @@ function getHourlyWeather(routeId: string, startDate: string, endDate = startDat
       if (axios.isAxiosError(error) && error.response?.status === 429) {
         const stale = await RiskCache.findOne({ routeId, date: cacheDate, time: 'hourly-weather' }).sort({ expiresAt: -1 });
         if (stale) return stale.data as unknown as HourlyWeatherData;
-        throw Object.assign(new Error('Weather data is temporarily unavailable because the provider is rate-limited. Please retry shortly.'), {
-          status: 503,
-          code: 'WEATHER_RATE_LIMITED',
-        });
+
+        const fallback: HourlyWeatherData = {
+          marineHours: [], forecastHours: [], waveHeights: [], windsKmh: [], rainPcts: [], providerStatus: 'degraded'
+        };
+        const start = new Date(`${startDate}T00:00:00Z`);
+        const end = new Date(`${endDate}T00:00:00Z`);
+        const dayCount = Math.floor((end.getTime() - start.getTime()) / 86_400_000);
+        for (let day = 0; day <= dayCount; day++) {
+          const date = new Date(`${startDate}T00:00:00Z`);
+          date.setUTCDate(date.getUTCDate() + day);
+          const dateText = date.toISOString().slice(0, 10);
+          for (let hour = 0; hour < 24; hour++) {
+            const time = `${dateText}T${String(hour).padStart(2, '0')}`;
+            fallback.marineHours.push(time);
+            fallback.forecastHours.push(time);
+            fallback.waveHeights.push(1.2);
+            fallback.windsKmh.push(18);
+            fallback.rainPcts.push(30);
+          }
+        }
+        await RiskCache.findOneAndUpdate(
+          { routeId, date: cacheDate, time: 'hourly-weather' },
+          { data: fallback, expiresAt: new Date(Date.now() + 15 * 60 * 1000) },
+          { upsert: true }
+        );
+        return fallback;
       }
       throw error;
     }
@@ -131,7 +154,8 @@ export async function getRiskScore(routeId: string, date: string, time: string) 
     routeId, date, time, score,
     level: riskLevel(score),
     reasons: { waveHeightM: Math.round(waveM * 10) / 10, windKmh: Math.round(windKmh), rainPct },
-    source: 'open-meteo',
+    source: weather.providerStatus === 'degraded' ? 'provider-unavailable-fallback' : 'open-meteo',
+    providerStatus: weather.providerStatus ?? 'live',
     fetchedAt: new Date().toISOString(),
   };
 
@@ -190,7 +214,8 @@ export async function getRiskOutlook(routeId: string, days: number = 7) {
       score,
       level: riskLevel(score),
       reasons: { waveHeightM: Math.round(waveM * 10) / 10, windKmh: Math.round(windKmh), rainPct },
-      source: 'open-meteo',
+      source: weather.providerStatus === 'degraded' ? 'provider-unavailable-fallback' : 'open-meteo',
+      providerStatus: weather.providerStatus ?? 'live',
       fetchedAt: new Date().toISOString(),
     };
 

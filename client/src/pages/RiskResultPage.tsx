@@ -180,6 +180,12 @@ export function RiskResultPage() {
           </Link>
         </div>
 
+        {risk.providerStatus === 'degraded' && (
+          <div className="mb-6 border-2 border-sun bg-panel px-4 py-3 text-sm text-sun" role="alert">
+            {t('risk.degradedWarning')}
+          </div>
+        )}
+
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left Column */}
           <div className="space-y-6 lg:col-span-8">
